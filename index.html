@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#e60012">
 <link rel="manifest" href="manifest.json">
-<title>스위치 세일</title>
+<title>닌텐도 스위치 게임</title>
 <style>
 :root{--bg:#f4f4f5;--card:#fff;--tx:#18181b;--sub:#71717a;--line:#e4e4e7;--red:#e60012}
 @media(prefers-color-scheme:dark){:root{--bg:#111113;--card:#1c1c1f;--tx:#f4f4f5;--sub:#a1a1aa;--line:#2e2e33}}
@@ -26,6 +26,8 @@ button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#f
 .heart[aria-pressed=true]{background:none;color:var(--red)}
 #demo{background:#fef3c7;color:#92400e;border-radius:8px;padding:8px;margin-top:8px;font-size:12px}
 #more{margin-top:10px}
+.bar{display:flex;justify-content:space-between;align-items:center;margin-top:6px}.bar button{width:auto;padding:4px 12px}
+.soon{background:#dbeafe;color:#1e40af}
 .back{width:auto;padding:8px 12px;margin-bottom:6px}
 .dcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:8px}
 .dtitle{font-size:18px;font-weight:500}
@@ -39,12 +41,10 @@ button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#f
 </style></head><body><main>
 <section id="listView">
 <header>
-<h1>스위치 세일</h1><small id="updated">불러오는 중…</small>
+<h1>닌텐도 스위치 게임</h1><small id="updated">불러오는 중…</small>
 <div class="tabs" id="platform"><button data-v="" aria-pressed="true">전체</button><button data-v="Switch">Switch</button><button data-v="Switch 2">Switch 2</button><button id="wishBtn" aria-pressed="false">♥ 찜 <span id="wishN">0</span></button></div>
-<div class="row"><input id="q" type="search" placeholder="게임 이름 검색" aria-label="게임 이름 검색"><select id="genre" aria-label="장르"></select></div>
-<div class="row"><select id="players" aria-label="인원"><option value="">인원: 전체</option><option value="1">1인 전용</option><option value="2">2인 이상</option><option value="4">4인 이상</option><option value="8">8인 이상</option></select>
-<select id="state" aria-label="세일 상태"><option value="both">세일 중 + 최근 세일</option><option value="on">세일 중만</option><option value="past">최근 세일만 (90일)</option><option value="all">전체 게임</option></select></div>
-<div class="row"><select id="sort" aria-label="정렬"><option value="rate">할인율순</option><option value="price">낮은 가격순</option><option value="end">마감 임박순</option><option value="name">이름순</option></select><div class="sub" id="count" aria-live="polite" style="align-self:center;text-align:right"></div></div>
+<div class="row"><input id="q" type="search" placeholder="게임 이름 검색" aria-label="게임 이름 검색"><select id="genre" aria-label="장르"></select><select id="players" aria-label="인원"><option value="">인원: 전체</option><option value="1">1인 전용</option><option value="2">2인 이상</option><option value="4">4인 이상</option><option value="8">8인 이상</option></select><select id="state" aria-label="세일 상태"><option value="both">세일 중 + 최근 세일</option><option value="on">세일 중만</option><option value="past">최근 세일만 (90일)</option><option value="all">전체 게임</option></select><select id="pub" aria-label="회사"><option value="">회사: 전체</option></select><select id="sort" aria-label="정렬"><option value="rate">할인율순</option><option value="new">최신 출시순</option><option value="old">오래된 출시순</option><option value="price">낮은 가격순</option><option value="end">마감 임박순</option><option value="name">이름순</option><option value="pub">회사순</option></select></div>
+<div class="bar"><div class="sub" id="count" aria-live="polite"></div><button id="reset">↻ 초기화</button></div>
 </header>
 <div id="demo" hidden>지금 보이는 것은 <b>예시 데이터</b>입니다. 수집을 한 번 실행하면 실제 게임으로 바뀝니다.</div>
 <div id="list"></div><button id="more" hidden>더 보기</button>
@@ -78,19 +78,21 @@ function metaLine(g){
 }
 const naverUrl=g=>'https://search.naver.com/search.naver?query='+encodeURIComponent(g.title+' 스위치');
 const storeUrl=g=>'https://store.nintendo.co.kr/'+encodeURIComponent(g.id);
+const today=()=>new Date(Date.now()+9*36e5).toISOString().slice(0,10);
 function render(){
-  const q=$('q').value.trim().toLowerCase(), gen=$('genre').value, pl=+$('players').value, st=$('state').value, so=$('sort').value;
+  const q=$('q').value.trim().toLowerCase(), gen=$('genre').value, pl=+$('players').value, st=$('state').value, so=$('sort').value, pub=$('pub').value;
   let r=games.map(g=>({g,s:status(g)})).filter(({g,s})=>
-    (!plat||g.platform===plat) && (!wishOnly||wish.has(g.id)) && (!q||g.title.toLowerCase().includes(q)) &&
+    (!plat||g.platform===plat) && (!pub||g.publisher===pub) && (!wishOnly||wish.has(g.id)) && (!q||g.title.toLowerCase().includes(q)) &&
     (!gen||(g.genres||[]).includes(gen)) && (!pl||(pl===1?g.players===1:g.players>=pl)) &&
     (wishOnly||q||st==='all'||(st==='on'&&s.on)||(st==='past'&&s.past)||(st==='both'&&(s.on||s.past))));
   const key={rate:x=>-rate(x.s.on||x.s.past),price:x=>x.s.on?x.s.on.price:(x.g.price??1e9),end:x=>x.s.on&&x.s.on.end?+new Date(x.s.on.end):9e15}[so];
-  r.sort((a,b)=>(key?key(a)-key(b):0)||a.g.title.localeCompare(b.g.title,'ko'));
+  const rel=(a,b)=>{const x=a.g.release||'',y=b.g.release||'';if(!x||!y)return (!x)-(!y);return so==='new'?y.localeCompare(x):x.localeCompare(y)};
+  r.sort((a,b)=>(key?key(a)-key(b):0)||(so==='new'||so==='old'?rel(a,b):0)||(so==='pub'?(a.g.publisher||'힣').localeCompare(b.g.publisher||'힣','ko'):0)||a.g.title.localeCompare(b.g.title,'ko'));
   $('count').textContent=r.length.toLocaleString()+'개';
   $('wishN').textContent=wish.size;
   $('list').innerHTML=r.slice(0,limit).map(({g,s})=>{
     const img=okImg(g.img)?`<img class="thumb" loading="lazy" alt="" src="${esc(g.img)}">`:'<div class="thumb"></div>';
-    return `<div class="card" role="link" tabindex="0" data-id="${esc(g.id)}">${img}<div class="info"><div class="ttl">${esc(g.title)} ›</div><div class="sub">${metaLine(g)}</div>${priceBlock(g,s)}</div><button class="heart" data-id="${esc(g.id)}" aria-label="찜" aria-pressed="${wish.has(g.id)}">${wish.has(g.id)?'♥':'♡'}</button></div>`;
+    return `<div class="card" role="link" tabindex="0" data-id="${esc(g.id)}">${img}<div class="info"><div class="ttl">${esc(g.title)} ›</div><div class="sub">${metaLine(g)}</div><div class="sub">${esc(g.publisher||'')}${g.release?' · 출시 '+esc(g.release):''}${g.release>today()?' <span class="badge soon">출시 예정</span>':''}</div>${priceBlock(g,s)}</div><button class="heart" data-id="${esc(g.id)}" aria-label="찜" aria-pressed="${wish.has(g.id)}">${wish.has(g.id)?'♥':'♡'}</button></div>`;
   }).join('')||`<p class="sub">${wishOnly&&!wish.size?'♡ 를 눌러 게임을 찜해 보세요.':'조건에 맞는 게임이 없습니다.'}</p>`;
   $('more').hidden=r.length<=limit;
 }
@@ -113,7 +115,13 @@ $('list').onkeydown=e=>{
   if(e.key!=='Enter'||!e.target.matches('.card'))return;
   listY=scrollY;location.hash='#/g/'+e.target.dataset.id;
 };
-['q','genre','players','state','sort'].forEach(i=>$(i).oninput=reset);
+['q','genre','players','state','sort','pub'].forEach(i=>$(i).oninput=reset);
+$('reset').onclick=()=>{
+  ['q','genre','players','pub'].forEach(i=>$(i).value='');$('state').value='both';$('sort').value='rate';
+  plat='';wishOnly=false;$('wishBtn').setAttribute('aria-pressed','false');
+  document.querySelectorAll('#platform [data-v]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===''));
+  listY=0;reset();scrollTo(0,0);
+};
 $('more').onclick=()=>{limit+=30;render()};
 
 async function loadDetail(){
@@ -168,6 +176,8 @@ fetch('data/games.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.j
   $('updated').textContent='마지막 수집 '+d.updated.slice(0,16).replace('T',' ');
   const gs=[...new Set(games.flatMap(g=>g.genres||[]))].sort((a,b)=>a.localeCompare(b,'ko'));
   $('genre').innerHTML='<option value="">장르: 전체</option>'+gs.map(g=>`<option>${esc(g)}</option>`).join('');
+  const n={};games.forEach(g=>{if(g.publisher)n[g.publisher]=(n[g.publisher]||0)+1});
+  $('pub').innerHTML='<option value="">회사: 전체</option>'+Object.keys(n).sort((a,b)=>n[b]-n[a]||a.localeCompare(b,'ko')).map(p=>`<option value="${esc(p)}">${esc(p)} (${n[p]})</option>`).join('');
   render(); route();
 }).catch(()=>{$('updated').textContent='데이터를 불러오지 못했습니다.'});
 </script></body></html>
