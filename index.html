@@ -11,7 +11,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 system-ui,sans-serif}
 main{max-width:640px;margin:auto;padding:12px}
 header{position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:1}
-h1{font-size:18px;margin:0 0 2px}small,.sub{color:var(--sub);font-size:12px}
+h1{font-size:18px;margin:0}.titlebar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:2px}.collection-icon{width:38px;height:38px;flex:none;padding:0;border-radius:10px;font-size:19px;line-height:1}small,.sub{color:var(--sub);font-size:12px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
 .tabs{display:flex;gap:6px;margin-top:6px}
 button,select,input,a.btn{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%;min-width:0;text-decoration:none;display:block}
@@ -52,25 +52,8 @@ button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#f
 .c-fail-item .err{color:var(--sub);font-size:11px;overflow-wrap:anywhere}.c-empty{font-size:12px;color:var(--sub);padding:8px 0}
 </style></head><body><main>
 <section id="listView">
-<h1>닌텐도 스위치 게임</h1><small id="updated">불러오는 중…</small>
-<section id="collection" aria-label="데이터 수집 현황">
-  <div class="c-head"><b>데이터 수집 현황</b><span class="c-status" id="collectionUpdated">현황 불러오는 중…</span></div>
-  <div class="c-stats">
-    <div class="c-stat"><div class="label">전체 게임</div><div class="value" id="cTotal">-</div></div>
-    <div class="c-stat"><div class="label">상세정보 확보</div><div class="value" id="cCompleted">-</div></div>
-    <div class="c-stat"><div class="label">미수집</div><div class="value" id="cPending">-</div></div>
-    <div class="c-stat"><div class="label">실패 이력 게임</div><div class="value" id="cFailed">-</div></div>
-  </div>
-  <div class="c-progress-head"><span><b>상세정보 수집 진행률</b></span><span class="c-percent" id="cPercent">-</span></div>
-  <div class="c-track" role="progressbar" aria-label="상세정보 수집 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="cProgress"><div class="c-bar" id="cBar" style="width:0%"></div></div>
-  <div class="c-run">
-    <div>이번 실행 시도<strong id="cTried">-</strong></div>
-    <div>성공<strong id="cSuccess">-</strong></div>
-    <div>실패<strong id="cRunFailed">-</strong></div>
-  </div>
-  <div class="c-actions"><button type="button" id="failureToggle" aria-expanded="false">실패 게임 목록 보기</button></div>
-  <div id="failureList" class="c-fail-list" hidden></div>
-</section>
+<div class="titlebar"><h1>닌텐도 스위치 게임</h1><button type="button" id="collectionOpen" class="collection-icon" aria-label="데이터 수집 현황" title="데이터 수집 현황">📊</button></div><small id="updated">불러오는 중…</small>
+
 <header>
 <div class="top"><input id="q" type="search" placeholder="게임 검색" aria-label="게임 이름 검색"><button id="openBtn" aria-haspopup="dialog">필터<span id="fn"></span></button><button id="wishBtn" aria-pressed="false">♥ <span id="wishN">0</span></button></div>
 <div id="chips"></div>
@@ -89,6 +72,24 @@ button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#f
 <div id="list"></div><button id="more" hidden>더 보기</button>
 </section>
 <section id="detailView" hidden></section>
+<section id="collectionView" hidden><button class="back" id="collectionBack">← 목록으로</button><h2 style="font-size:18px;margin:4px 0 8px">데이터 수집 현황</h2><section id="collection" aria-label="데이터 수집 현황">
+  <div class="c-head"><b>데이터 수집 현황</b><span class="c-status" id="collectionUpdated">현황 불러오는 중…</span></div>
+  <div class="c-stats">
+    <div class="c-stat"><div class="label">전체 게임</div><div class="value" id="cTotal">-</div></div>
+    <div class="c-stat"><div class="label">상세정보 확보</div><div class="value" id="cCompleted">-</div></div>
+    <div class="c-stat"><div class="label">미수집</div><div class="value" id="cPending">-</div></div>
+    <div class="c-stat"><div class="label">실패 이력 게임</div><div class="value" id="cFailed">-</div></div>
+  </div>
+  <div class="c-progress-head"><span><b>상세정보 수집 진행률</b></span><span class="c-percent" id="cPercent">-</span></div>
+  <div class="c-track" role="progressbar" aria-label="상세정보 수집 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="cProgress"><div class="c-bar" id="cBar" style="width:0%"></div></div>
+  <div class="c-run">
+    <div>이번 실행 시도<strong id="cTried">-</strong></div>
+    <div>성공<strong id="cSuccess">-</strong></div>
+    <div>실패<strong id="cRunFailed">-</strong></div>
+  </div>
+  <div class="c-actions"><button type="button" id="failureToggle" aria-expanded="false">실패 게임 목록 보기</button></div>
+  <div id="failureList" class="c-fail-list" hidden></div>
+</section></section>
 </main>
 <script>
 const $=id=>document.getElementById(id), KEY='switchsale.wish';
@@ -146,6 +147,8 @@ $('list').onkeydown=e=>{if(e.key!=='Enter'||!e.target.matches('.card'))return;li
 ['q','genre','players','state','sort'].forEach(i=>$(i).oninput=reset);
 $('reset').onclick=()=>{['q','genre','players','min','max'].forEach(i=>$(i).value='');$('state').value='both';$('sort').value='rate';setPlat('');wishOnly=false;$('wishBtn').setAttribute('aria-pressed','false');listY=0;reset();scrollTo(0,0)};
 $('more').onclick=()=>{limit+=30;render()};
+$('collectionOpen').onclick=()=>{location.hash='#/collection'};
+$('collectionBack').onclick=()=>{location.hash=''};
 async function loadCollectionStatus(){
  try{
   const r=await fetch('data/collection_status.json',{cache:'no-store'});if(!r.ok)throw new Error('현황 파일 없음');const s=await r.json();
@@ -174,7 +177,7 @@ async function showDetail(id){
  $('detailView').innerHTML=backBtn()+`<div class="dcard">${hero}<div style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><div style="flex:1;min-width:0"><div class="dtitle">${esc(g.title)}</div><div class="sub">${metaLine(g)}</div></div><button class="heart" data-id="${esc(g.id)}" aria-label="찜" aria-pressed="${wish.has(g.id)}">${wish.has(g.id)?'♥':'♡'}</button></div><div style="margin-top:8px">${priceBlock(g,s)}</div><div class="kv"><span>출시일</span><span>${esc(g.release||'미확인')}</span><span>퍼블리셔</span><span>${esc(g.publisher||'미확인')}</span><span>등급</span><span>${esc(g.rating||'미확인')}</span></div></div><div class="dcard"><b>게임 설명</b><div class="desc">${desc?esc(desc):'<span class="sub">설명 없음</span>'}</div></div><div class="dcard act"><div><b>더 알고 싶다면</b><div class="sub">네이버에서 검색합니다</div></div><a class="btn ghost" target="_blank" rel="noopener" href="${esc(naverUrl(g))}">추가 정보 확인 ↗</a></div><a class="primary" target="_blank" rel="noopener" href="${esc(storeUrl(g))}">스토어에서 보기 ↗</a><p class="sub" style="margin:10px 4px 0">추가 정보 확인은 새 탭에서 네이버 검색 결과를 엽니다.</p>`;
 }
 $('detailView').onclick=e=>{if(e.target.closest('#back')){location.hash='';return}const h=e.target.closest('.heart');if(h){const id=h.dataset.id;toggleWish(id);h.textContent=wish.has(id)?'♥':'♡';h.setAttribute('aria-pressed',wish.has(id));render()}};
-function route(){openSheet(false);const m=location.hash.match(/^#\/g\/(\d+)$/);if(m){showDetail(m[1]);return}$('detailView').hidden=true;$('listView').hidden=false;scrollTo(0,listY)}
+function route(){openSheet(false);if(location.hash==='#/collection'){$('listView').hidden=true;$('detailView').hidden=true;$('collectionView').hidden=false;loadCollectionStatus();return}$('collectionView').hidden=true;const m=location.hash.match(/^#\/g\/(\d+)$/);if(m){showDetail(m[1]);return}$('detailView').hidden=true;$('listView').hidden=false;scrollTo(0,listY)}
 addEventListener('hashchange',route);
 loadCollectionStatus();
 fetch('data/games.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
