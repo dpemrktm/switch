@@ -8,7 +8,7 @@ PRICE = "https://api.ec.nintendo.com/v1/price?country=KR&lang=ko&ids={}"
 STORE = "https://store.nintendo.co.kr"
 DATA = "data/games.json"
 DETAIL = "data/detail.json"
-MAX_DETAIL = int(os.environ.get("MAX_DETAIL", "1200"))  # 한 번 실행에 새로 읽는 상세 페이지 수
+MAX_DETAIL = int(os.environ.get("MAX_DETAIL", "1500"))  # 한 번 실행에 새로 읽는 상세 페이지 수
 DELAY = 0.6
 KST = dt.timezone(dt.timedelta(hours=9))
 
@@ -125,19 +125,46 @@ def meta(body, prop):
     return ""
 
 
+def description(lines, body):
+    """'메이커로부터의 설명'과 사양 표 사이의 본문. 없으면 meta 설명(제목 반복·안내문은 제외)."""
+    stop = {"필요한 용량", "대응 기종", "장르", "기타 사항", "유의사항"}
+    skip = {"더보기", "접기", "메이커로부터의 설명"}
+    for i, s in enumerate(lines):
+        if s != "메이커로부터의 설명":
+            continue
+        part = []
+        for v in lines[i + 1:]:
+            if v in stop:
+                break
+            if v not in skip and "메이커로부터의 설명입니다" not in v:
+                part.append(v)
+        text = "\n".join(part).strip()
+        if len(text) >= 20:
+            return text[:3000]
+    title = " ".join(meta(body, "og:title").split())
+    d = meta(body, "og:description") or meta(body, "description")
+    d_one = " ".join(d.split())
+    h1 = re.search(r"(?is)<h1[^>]*>(.*?)</h1>", body)
+    names = {title, " ".join(text_lines(h1.group(1))) if h1 else title}
+    if d_one in names or "설명은 이쪽으로" in d_one or len(d_one) < 20:
+        return ""
+    return d
+
+
 def detail_info(body):
     """렌더링된 상세 페이지 HTML에서 장르·인원·설명을 뽑는다. 아무것도 없으면 None."""
     lines = text_lines(body)
     genre = after(lines, {"장르"}, lambda v: not re.search(r"\d", v))
     players = after(lines, {"플레이 인원수", "플레이 인원"}, lambda v: re.search(r"\d", v))
     nums = [int(n) for n in re.findall(r"\d+", players)]
-    desc = meta(body, "og:description") or meta(body, "description")
+    desc = description(lines, body)
     if not (genre or nums or desc):
         return None
     return {
         "genres": [g.strip() for g in re.split(r"[,/、·]", genre) if g.strip()],
         "players": max(nums) if nums else 0,
         "desc": desc,
+        "v": 2,
     }
 
 
@@ -151,10 +178,13 @@ def read_details(ids, details, budget):
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(locale="ko-KR")
+        tried = ok = 0
+        stop_at = time.time() + 200 * 60  # 제한 시간 전에 멈추고 저장
         for gid in ids:
-            if budget <= 0:
+            if budget <= 0 or time.time() > stop_at:
                 break
             budget -= 1
+            tried += 1
             info = None
             try:
                 page.goto(f"{STORE}/{gid}", wait_until="networkidle", timeout=30000)
@@ -163,8 +193,14 @@ def read_details(ids, details, budget):
                 print(f"  상세 실패 {gid}: {e}")
             if info:
                 details[gid] = info
+                ok += 1
+                if not info["desc"] and ok <= 3:   # 설명 위치 확인용
+                    print(f"  설명 없음 {gid}:", text_lines(page.content())[:120])
+            else:
+                print(f"  상세 내용 없음 {gid}")
             time.sleep(DELAY)
         browser.close()
+        print(f"상세 시도 {tried} | 성공 {ok}")
 
 
 def main():
@@ -184,7 +220,7 @@ def main():
         sys.exit("가격 조회 실패 (기존 데이터는 유지)")
 
     ids.sort(key=lambda i: not price.get(i, {}).get("discount_price"))  # 세일 게임 먼저
-    read_details([i for i in ids if i not in details], details, MAX_DETAIL)
+    read_details([i for i in ids if details.get(i, {}).get("v") != 2], details, MAX_DETAIL)
 
     now = dt.datetime.now(KST)
     games = []
