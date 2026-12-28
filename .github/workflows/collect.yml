@@ -1,7 +1,7 @@
 name: collect
 on:
   schedule:
-    - cron: "17 21 * * *"   # 매일 06:17 KST
+    - cron: "17 3,9,15,21 * * *"   # KST 00:17, 06:17, 12:17, 18:17
   workflow_dispatch:
   push:
     branches: [main]
@@ -30,6 +30,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: collect
         if: github.event_name != 'push'
+        env:
+          MAX_DETAIL: "500"
         run: python collect.py
       - name: save history
         if: github.event_name != 'push'
