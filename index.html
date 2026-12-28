@@ -26,7 +26,14 @@ button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#f
 .heart[aria-pressed=true]{background:none;color:var(--red)}
 #demo{background:#fef3c7;color:#92400e;border-radius:8px;padding:8px;margin-top:8px;font-size:12px}
 #more{margin-top:10px}
-.bar{display:flex;justify-content:space-between;align-items:center;margin-top:6px}.bar button{width:auto;padding:4px 12px}
+.top{display:flex;gap:6px}.top input{flex:1}.top button{width:auto;flex:none;white-space:nowrap;padding:8px 12px}
+#chips{display:flex;gap:6px;overflow-x:auto;white-space:nowrap}#chips:not(:empty){margin-top:6px}
+#chips button{width:auto;flex:none;padding:2px 10px;font-size:12px;background:#dbeafe;color:#1e40af;border:0}
+#sheet{position:fixed;inset:0;z-index:5;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
+.panel{width:100%;max-width:640px;margin:auto auto 0;max-height:90%;overflow:auto;overscroll-behavior:contain;background:var(--bg);border-radius:16px 16px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
+.phead{display:flex;justify-content:space-between;align-items:center}.phead button{width:auto}
+.range{display:flex;gap:6px;align-items:center;margin-top:4px}
+.foot{display:flex;gap:6px;margin-top:12px}.foot #reset{flex:1}.foot #apply{flex:2;background:var(--red);border-color:var(--red);color:#fff}
 .soon{background:#dbeafe;color:#1e40af}
 .back{width:auto;padding:8px 12px;margin-bottom:6px}
 .dcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:8px}
@@ -40,12 +47,21 @@ button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#f
 .kv span:nth-child(odd){color:var(--sub)}
 </style></head><body><main>
 <section id="listView">
-<header>
 <h1>닌텐도 스위치 게임</h1><small id="updated">불러오는 중…</small>
-<div class="tabs" id="platform"><button data-v="" aria-pressed="true">전체</button><button data-v="Switch">Switch</button><button data-v="Switch 2">Switch 2</button><button id="wishBtn" aria-pressed="false">♥ 찜 <span id="wishN">0</span></button></div>
-<div class="row"><input id="q" type="search" placeholder="게임 이름 검색" aria-label="게임 이름 검색"><select id="genre" aria-label="장르"></select><select id="players" aria-label="인원"><option value="">인원: 전체</option><option value="1">1인 전용</option><option value="2">2인 이상</option><option value="4">4인 이상</option><option value="8">8인 이상</option></select><select id="state" aria-label="세일 상태"><option value="both">세일 중 + 최근 세일</option><option value="on">세일 중만</option><option value="past">최근 세일만 (90일)</option><option value="all">전체 게임</option></select><select id="pub" aria-label="회사"><option value="">회사: 전체</option></select><select id="sort" aria-label="정렬"><option value="rate">할인율순</option><option value="new">최신 출시순</option><option value="old">오래된 출시순</option><option value="price">낮은 가격순</option><option value="end">마감 임박순</option><option value="name">이름순</option><option value="pub">회사순</option></select></div>
-<div class="bar"><div class="sub" id="count" aria-live="polite"></div><button id="reset">↻ 초기화</button></div>
+<header>
+<div class="top"><input id="q" type="search" placeholder="게임 검색" aria-label="게임 이름 검색"><button id="openBtn" aria-haspopup="dialog">필터<span id="fn"></span></button><button id="wishBtn" aria-pressed="false">♥ <span id="wishN">0</span></button></div>
+<div id="chips"></div>
 </header>
+<div class="sub" id="count" aria-live="polite" style="margin-top:4px"></div>
+<div id="sheet" hidden><div class="panel" role="dialog" aria-modal="true" aria-label="필터">
+<div class="phead"><b>필터</b><button id="close" aria-label="닫기">✕</button></div>
+<div class="tabs" id="platform"><button data-v="" aria-pressed="true">전체</button><button data-v="Switch">Switch</button><button data-v="Switch 2">Switch 2</button></div>
+<div class="row"><select id="genre" aria-label="장르"></select><select id="players" aria-label="인원"><option value="">인원: 전체</option><option value="1">1인 전용</option><option value="2">2인 이상</option><option value="4">4인 이상</option><option value="8">8인 이상</option></select><select id="state" aria-label="세일 상태"><option value="both">세일 중 + 최근 세일</option><option value="on">세일 중만</option><option value="past">최근 세일만 (90일)</option><option value="all">전체 게임</option></select><select id="sort" aria-label="정렬"><option value="rate">할인율순</option><option value="new">최신 출시순</option><option value="old">오래된 출시순</option><option value="price">낮은 가격순</option><option value="end">마감 임박순</option><option value="name">이름순</option></select></div>
+<div class="sub" style="margin-top:10px">가격 (원) · 세일 중이면 할인가 기준</div>
+<div class="range"><input id="min" inputmode="numeric" placeholder="최소" aria-label="최소 가격"><span>~</span><input id="max" inputmode="numeric" placeholder="최대" aria-label="최대 가격"></div>
+<div id="warn" class="sub" aria-live="polite" style="color:var(--red)"></div>
+<div class="foot"><button id="reset">↻ 초기화</button><button id="apply">보기</button></div>
+</div></div>
 <div id="demo" hidden>지금 보이는 것은 <b>예시 데이터</b>입니다. 수집을 한 번 실행하면 실제 게임으로 바뀝니다.</div>
 <div id="list"></div><button id="more" hidden>더 보기</button>
 </section>
@@ -79,17 +95,35 @@ function metaLine(g){
 const naverUrl=g=>'https://search.naver.com/search.naver?query='+encodeURIComponent(g.title+' 스위치');
 const storeUrl=g=>'https://store.nintendo.co.kr/'+encodeURIComponent(g.id);
 const today=()=>new Date(Date.now()+9*36e5).toISOString().slice(0,10);
+const num=i=>{const v=$(i).value.replace(/\D/g,'');return v?+v:null};
+const cur=(g,s)=>s.on?s.on.price:g.price;
+function chips(){
+  const c=[], label=i=>$(i).selectedOptions[0].textContent;
+  if(plat)c.push(['plat',plat]);
+  if($('genre').value)c.push(['genre',$('genre').value]);
+  if($('players').value)c.push(['players',label('players')]);
+  if($('state').value!=='both')c.push(['state',label('state')]);
+  const lo=num('min'), hi=num('max');
+  if(lo!==null||hi!==null)c.push(['price',(lo===null?'':lo.toLocaleString('ko-KR'))+'~'+(hi===null?'':hi.toLocaleString('ko-KR'))+'원']);
+  $('chips').innerHTML=c.map(([k,t])=>`<button data-k="${k}" aria-label="${esc(t)} 해제">${esc(t)} ✕</button>`).join('');
+  $('fn').textContent=c.length?' '+c.length:'';
+  $('warn').textContent=lo!==null&&hi!==null&&lo>hi?'최소 가격이 최대 가격보다 큽니다.':'';
+}
+function setPlat(v){plat=v;document.querySelectorAll('#platform [data-v]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===v))}
 function render(){
-  const q=$('q').value.trim().toLowerCase(), gen=$('genre').value, pl=+$('players').value, st=$('state').value, so=$('sort').value, pub=$('pub').value;
+  const q=$('q').value.trim().toLowerCase(), gen=$('genre').value, pl=+$('players').value, st=$('state').value, so=$('sort').value;
+  const lo=num('min'), hi=num('max');
   let r=games.map(g=>({g,s:status(g)})).filter(({g,s})=>
-    (!plat||g.platform===plat) && (!pub||g.publisher===pub) && (!wishOnly||wish.has(g.id)) && (!q||g.title.toLowerCase().includes(q)) &&
+    (!plat||g.platform===plat) && (lo===null&&hi===null||(cur(g,s)!=null&&(lo===null||cur(g,s)>=lo)&&(hi===null||cur(g,s)<=hi))) && (!wishOnly||wish.has(g.id)) && (!q||g.title.toLowerCase().includes(q)) &&
     (!gen||(g.genres||[]).includes(gen)) && (!pl||(pl===1?g.players===1:g.players>=pl)) &&
     (wishOnly||q||st==='all'||(st==='on'&&s.on)||(st==='past'&&s.past)||(st==='both'&&(s.on||s.past))));
-  const key={rate:x=>-rate(x.s.on||x.s.past),price:x=>x.s.on?x.s.on.price:(x.g.price??1e9),end:x=>x.s.on&&x.s.on.end?+new Date(x.s.on.end):9e15}[so];
+  const key={rate:x=>-rate(x.s.on||x.s.past),price:x=>cur(x.g,x.s)??1e9,end:x=>x.s.on&&x.s.on.end?+new Date(x.s.on.end):9e15}[so];
   const rel=(a,b)=>{const x=a.g.release||'',y=b.g.release||'';if(!x||!y)return (!x)-(!y);return so==='new'?y.localeCompare(x):x.localeCompare(y)};
-  r.sort((a,b)=>(key?key(a)-key(b):0)||(so==='new'||so==='old'?rel(a,b):0)||(so==='pub'?(a.g.publisher||'힣').localeCompare(b.g.publisher||'힣','ko'):0)||a.g.title.localeCompare(b.g.title,'ko'));
+  r.sort((a,b)=>(key?key(a)-key(b):0)||(so==='new'||so==='old'?rel(a,b):0)||a.g.title.localeCompare(b.g.title,'ko'));
   $('count').textContent=r.length.toLocaleString()+'개';
   $('wishN').textContent=wish.size;
+  $('apply').textContent=r.length.toLocaleString()+'개 보기';
+  chips();
   $('list').innerHTML=r.slice(0,limit).map(({g,s})=>{
     const img=okImg(g.img)?`<img class="thumb" loading="lazy" alt="" src="${esc(g.img)}">`:'<div class="thumb"></div>';
     return `<div class="card" role="link" tabindex="0" data-id="${esc(g.id)}">${img}<div class="info"><div class="ttl">${esc(g.title)} ›</div><div class="sub">${metaLine(g)}</div><div class="sub">${esc(g.publisher||'')}${g.release?' · 출시 '+esc(g.release):''}${g.release>today()?' <span class="badge soon">출시 예정</span>':''}</div>${priceBlock(g,s)}</div><button class="heart" data-id="${esc(g.id)}" aria-label="찜" aria-pressed="${wish.has(g.id)}">${wish.has(g.id)?'♥':'♡'}</button></div>`;
@@ -101,10 +135,16 @@ function toggleWish(id){
   wish.has(id)?wish.delete(id):wish.add(id);
   try{localStorage.setItem(KEY,JSON.stringify([...wish]))}catch(e){}
 }
-$('platform').onclick=e=>{const b=e.target.closest('button');if(!b)return;
-  if(b.id==='wishBtn'){wishOnly=!wishOnly;b.setAttribute('aria-pressed',wishOnly)}
-  else{plat=b.dataset.v;document.querySelectorAll('#platform [data-v]').forEach(x=>x.setAttribute('aria-pressed',x===b))}
+$('platform').onclick=e=>{const b=e.target.closest('button');if(!b)return;setPlat(b.dataset.v);reset()};
+$('wishBtn').onclick=()=>{wishOnly=!wishOnly;$('wishBtn').setAttribute('aria-pressed',wishOnly);reset()};
+const openSheet=v=>{$('sheet').hidden=!v;document.body.style.overflow=v?'hidden':''};
+$('openBtn').onclick=()=>openSheet(true);
+$('close').onclick=$('apply').onclick=()=>{openSheet(false);scrollTo(0,0)};
+$('sheet').onclick=e=>{if(e.target===$('sheet'))openSheet(false)};
+$('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;
+  if(k==='plat')setPlat('');else if(k==='price'){$('min').value=$('max').value=''}else $(k).value=k==='state'?'both':'';
   reset()};
+['min','max'].forEach(i=>$(i).oninput=()=>{const n=num(i);$(i).value=n===null?'':n.toLocaleString('ko-KR');reset()});
 $('list').onclick=e=>{
   const h=e.target.closest('.heart');
   if(h){toggleWish(h.dataset.id);render();return}
@@ -115,11 +155,10 @@ $('list').onkeydown=e=>{
   if(e.key!=='Enter'||!e.target.matches('.card'))return;
   listY=scrollY;location.hash='#/g/'+e.target.dataset.id;
 };
-['q','genre','players','state','sort','pub'].forEach(i=>$(i).oninput=reset);
+['q','genre','players','state','sort'].forEach(i=>$(i).oninput=reset);
 $('reset').onclick=()=>{
-  ['q','genre','players','pub'].forEach(i=>$(i).value='');$('state').value='both';$('sort').value='rate';
-  plat='';wishOnly=false;$('wishBtn').setAttribute('aria-pressed','false');
-  document.querySelectorAll('#platform [data-v]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===''));
+  ['q','genre','players','min','max'].forEach(i=>$(i).value='');$('state').value='both';$('sort').value='rate';
+  setPlat('');wishOnly=false;$('wishBtn').setAttribute('aria-pressed','false');
   listY=0;reset();scrollTo(0,0);
 };
 $('more').onclick=()=>{limit+=30;render()};
@@ -164,6 +203,7 @@ $('detailView').onclick=e=>{
   if(h){const id=h.dataset.id;toggleWish(id);h.textContent=wish.has(id)?'♥':'♡';h.setAttribute('aria-pressed',wish.has(id));render()}
 };
 function route(){
+  openSheet(false);
   const m=location.hash.match(/^#\/g\/(\d+)$/);
   if(m){showDetail(m[1]);return}
   $('detailView').hidden=true; $('listView').hidden=false;
@@ -176,8 +216,6 @@ fetch('data/games.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.j
   $('updated').textContent='마지막 수집 '+d.updated.slice(0,16).replace('T',' ');
   const gs=[...new Set(games.flatMap(g=>g.genres||[]))].sort((a,b)=>a.localeCompare(b,'ko'));
   $('genre').innerHTML='<option value="">장르: 전체</option>'+gs.map(g=>`<option>${esc(g)}</option>`).join('');
-  const n={};games.forEach(g=>{if(g.publisher)n[g.publisher]=(n[g.publisher]||0)+1});
-  $('pub').innerHTML='<option value="">회사: 전체</option>'+Object.keys(n).sort((a,b)=>n[b]-n[a]||a.localeCompare(b,'ko')).map(p=>`<option value="${esc(p)}">${esc(p)} (${n[p]})</option>`).join('');
   render(); route();
 }).catch(()=>{$('updated').textContent='데이터를 불러오지 못했습니다.'});
 </script></body></html>
