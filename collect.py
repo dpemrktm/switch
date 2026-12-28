@@ -129,13 +129,14 @@ def main():
         d = json.load(open(DATA, encoding="utf-8"))
         if not d.get("demo"):
             old = {g["id"]: g for g in d["games"]}
-    on_sale = sale_ids()
+        on_sale = sale_ids()
     ids = list(dict.fromkeys(on_sale + list(old) + catalog_ids()))
-    if not on_sale and not old:
+    if not ids:
         sys.exit("게임 목록을 못 가져왔습니다. 로그를 확인하세요. (기존 데이터는 유지)")
     price = prices(ids)
     if not price:
         sys.exit("가격 조회 실패 (기존 데이터는 유지)")
+    ids.sort(key=lambda i: not price.get(i, {}).get("discount_price"))
     budget = MAX_DETAIL
     now = dt.datetime.now(KST)
     games = []
