@@ -31,7 +31,7 @@ jobs:
       - name: collect
         if: github.event_name != 'push'
         env:
-          MAX_DETAIL: "500"
+          MAX_DETAIL: "50"
         run: python collect.py
       - name: save history
         if: github.event_name != 'push'
