@@ -14,7 +14,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 300
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -23,6 +23,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install Playwright
+        if: github.event_name != 'push'
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
       - name: collect
         if: github.event_name != 'push'
         run: python collect.py
@@ -31,13 +36,14 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/games.json
+          git add data/games.json data/detail.json
           git diff --cached --quiet || (git commit -m "data update" && git push)
       - name: site
         run: |
           mkdir -p _site/data
           cp index.html manifest.json _site/
           cp data/games.json _site/data/ 2>/dev/null || true
+          cp data/detail.json _site/data/ 2>/dev/null || true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
