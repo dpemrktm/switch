@@ -8,7 +8,7 @@ PRICE = "https://api.ec.nintendo.com/v1/price?country=KR&lang=ko&ids={}"
 STORE = "https://store.nintendo.co.kr"
 DATA = "data/games.json"
 DETAIL = "data/detail.json"
-MAX_DETAIL = int(os.environ.get("MAX_DETAIL", "1500"))  # 한 번 실행에 새로 읽는 상세 페이지 수
+MAX_DETAIL = int(os.environ.get("MAX_DETAIL", "40"))  # 한 번 실행에 새로 읽는 상세 페이지 수
 DELAY = 0.6
 KST = dt.timezone(dt.timedelta(hours=9))
 
@@ -72,6 +72,7 @@ def catalog():
 
 def prices(ids):
     out = {}
+    ids = [i for i in ids if re.fullmatch(r"\d{14}", i)]
     for i in range(0, len(ids), 50):
         body = get(PRICE.format(",".join(ids[i:i + 50])))
         if not body:
@@ -126,29 +127,16 @@ def meta(body, prop):
 
 
 def description(lines, body):
-    """'메이커로부터의 설명'과 사양 표 사이의 본문. 없으면 meta 설명(제목 반복·안내문은 제외)."""
-    stop = {"필요한 용량", "대응 기종", "장르", "기타 사항", "유의사항"}
-    skip = {"더보기", "접기", "메이커로부터의 설명"}
-    for i, s in enumerate(lines):
-        if s != "메이커로부터의 설명":
-            continue
-        part = []
-        for v in lines[i + 1:]:
-            if v in stop:
-                break
-            if v not in skip and "메이커로부터의 설명입니다" not in v:
-                part.append(v)
-        text = "\n".join(part).strip()
-        if len(text) >= 20:
-            return text[:3000]
-    title = " ".join(meta(body, "og:title").split())
-    d = meta(body, "og:description") or meta(body, "description")
-    d_one = " ".join(d.split())
-    h1 = re.search(r"(?is)<h1[^>]*>(.*?)</h1>", body)
-    names = {title, " ".join(text_lines(h1.group(1))) if h1 else title}
-    if d_one in names or "설명은 이쪽으로" in d_one or len(d_one) < 20:
+    """소개 글은 구매 안내 뒤, '※메이커로부터의 설명입니다' 줄 앞에 있다. 못 찾으면 빈 값."""
+    end = next((i for i, v in enumerate(lines) if "메이커로부터의 설명입니다" in v), None)
+    if end is None:
         return ""
-    return d
+    starts = [i for i, v in enumerate(lines[:end])
+              if v == "예약 상품 구매" or "계정에서만 사용이 가능합니다" in v]
+    if not starts:
+        return ""
+    part = [v for v in lines[starts[-1] + 1:end] if v not in ("더보기", "접기", "예약 상품 구매")]
+    return "\n".join(part).strip()[:3000]
 
 
 def detail_info(body):
@@ -164,7 +152,7 @@ def detail_info(body):
         "genres": [g.strip() for g in re.split(r"[,/、·]", genre) if g.strip()],
         "players": max(nums) if nums else 0,
         "desc": desc,
-        "v": 2,
+        "v": 3,
     }
 
 
@@ -205,6 +193,8 @@ def read_details(ids, details, budget):
                     print(f"  설명 없음 {gid}:", text_lines(page.content())[:120])
             else:
                 print(f"  상세 내용 없음 {gid}")
+                old_info = details.setdefault(gid, {})   # 계속 실패하는 게임은 뒤로 보냄
+                old_info["fails"] = old_info.get("fails", 0) + 1
             time.sleep(DELAY)
         browser.close()
         print(f"상세 시도 {tried} | 성공 {ok}")
@@ -226,16 +216,27 @@ def main():
     if not price:
         sys.exit("가격 조회 실패 (기존 데이터는 유지)")
 
-    ids.sort(key=lambda i: not price.get(i, {}).get("discount_price"))  # 세일 게임 먼저
-    read_details([i for i in ids if details.get(i, {}).get("v") != 2], details, MAX_DETAIL)
+    today = dt.datetime.now(KST).date()
+    # 처음 보는 게임에는 발견일을 기록 (ID로 판단, 첫 수집 때는 제외)
+    added = {i: today.isoformat() for i in cat if old and i not in old}
+    added.update({i: g["added"] for i, g in old.items() if g.get("added")})
+    recent = (today - dt.timedelta(days=30)).isoformat()
+    # 읽기 순서: 실패가 적은 것 → 새 게임 → 세일 게임 → 나머지
+    todo = sorted((i for i in ids if re.fullmatch(r"\d{14}", i) and details.get(i, {}).get("v") != 3),
+                  key=lambda i: (details.get(i, {}).get("fails", 0),
+                                 added.get(i, "") < recent,
+                                 not price.get(i, {}).get("discount_price")))
+    read_details(todo, details, MAX_DETAIL)
 
     now = dt.datetime.now(KST)
     games = []
     for gid in ids:
         g = dict(old.get(gid, {"id": gid}))
         g.update(cat.get(gid, {}))
+        if gid in added:
+            g["added"] = added[gid]
         x = details.get(gid)
-        if x:
+        if x and "genres" in x:
             g["genres"] = x.get("genres", [])
             g["players"] = x.get("players", 0)
         if gid in price:
@@ -250,7 +251,7 @@ def main():
               open(DATA, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     json.dump(details, open(DETAIL, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print(f"저장 {len(games)}개 | 세일 {sum(bool(g.get('sale')) for g in games)} | "
-          f"장르 있음 {sum(bool(g.get('genres')) for g in games)} | 상세 읽은 게임 {len(details)}개")
+          f"장르 있음 {sum(bool(g.get('genres')) for g in games)} | 상세 읽은 게임 {sum('genres' in v for v in details.values())}개")
 
 
 if __name__ == "__main__":
