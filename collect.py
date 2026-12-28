@@ -1,14 +1,25 @@
 #!/usr/bin/env python3
-"""닌텐도 카탈로그(제목·기종·이미지) + 가격 API + 상세 페이지(브라우저로 읽음: 장르·인원·설명)
-→ data/games.json, data/detail.json 저장. 표준 라이브러리 + playwright(상세 읽기용)."""
-import datetime as dt, html, json, os, re, sys, time, urllib.request
+"""닌텐도 카탈로그 + 가격 + 상세정보 수집기.
+수집 현황(collection_status.json)과 상세정보 실패 목록(detail_failures.json)도 저장한다.
+"""
+import datetime as dt
+import html
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
 
 CATALOG = "https://www.nintendo.com/kr/api/software?sftab=all&spage={}"
 PRICE = "https://api.ec.nintendo.com/v1/price?country=KR&lang=ko&ids={}"
 STORE = "https://store.nintendo.co.kr"
 DATA = "data/games.json"
 DETAIL = "data/detail.json"
-MAX_DETAIL = int(os.environ.get("MAX_DETAIL", "40"))  # 한 번 실행에 새로 읽는 상세 페이지 수
+STATUS = "data/collection_status.json"
+FAILURES = "data/detail_failures.json"
+MAX_DETAIL = int(os.environ.get("MAX_DETAIL", "40"))
+FAILURE_DEFER_AFTER = int(os.environ.get("FAILURE_DEFER_AFTER", "5"))
 DELAY = 0.6
 KST = dt.timezone(dt.timedelta(hours=9))
 
@@ -117,17 +128,7 @@ def after(lines, labels, ok, span=5):
     return ""
 
 
-def meta(body, prop):
-    for tag in re.findall(r"<meta\b[^>]*>", body, re.I):
-        if re.search(rf"""(property|name)=["']{prop}["']""", tag):
-            m = re.search(r"""content=(["'])(.*?)\1""", tag, re.S)
-            if m:
-                return html.unescape(m.group(2)).strip()
-    return ""
-
-
 def description(lines, body):
-    """소개 글은 구매 안내 뒤, '※메이커로부터의 설명입니다' 줄 앞에 있다. 못 찾으면 빈 값."""
     end = next((i for i, v in enumerate(lines) if "메이커로부터의 설명입니다" in v), None)
     if end is None:
         return ""
@@ -140,7 +141,6 @@ def description(lines, body):
 
 
 def detail_info(body):
-    """렌더링된 상세 페이지 HTML에서 장르·인원·설명을 뽑는다. 아무것도 없으면 None."""
     lines = text_lines(body)
     genre = after(lines, {"장르"}, lambda v: not re.search(r"\d", v))
     players = after(lines, {"플레이 인원수", "플레이 인원"}, lambda v: re.search(r"\d", v))
@@ -156,57 +156,84 @@ def detail_info(body):
     }
 
 
-def read_details(ids, details, budget):
-    """브라우저(playwright)로 상세 페이지를 열어 읽는다. 이미 읽은 것은 건너뛴다."""
+def read_details(ids, details, budget, title_by_id):
+    """미수집 상세정보를 읽고 실행별 시도/성공/실패 통계를 반환한다."""
+    stats = {"tried": 0, "success": 0, "failed": 0, "stopped_reason": "완료 또는 대상 없음"}
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        print("playwright가 없어 상세 정보를 건너뜁니다. (장르·인원·설명 없음)")
-        return
+        stats["stopped_reason"] = "Playwright 미설치"
+        print("playwright가 없어 상세 정보를 건너뜁니다.")
+        return stats
+
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(locale="ko-KR")
-        tried = ok = misses = 0
-        stop_at = time.time() + 200 * 60  # 제한 시간 전에 멈추고 저장
+        misses = 0
+        stop_at = time.time() + 200 * 60
         for gid in ids:
-            if budget <= 0 or time.time() > stop_at:
+            if stats["tried"] >= budget:
+                stats["stopped_reason"] = "1회 실행 수집 한도 도달"
                 break
-            budget -= 1
-            if misses >= 20:  # 연속 실패 = 사이트가 제한 중. 더 요청하지 않음
+            if time.time() > stop_at:
+                stats["stopped_reason"] = "200분 실행 시간 제한"
+                break
+            if misses >= 20:
+                stats["stopped_reason"] = "연속 20회 실패로 사이트 부하 방지 중단"
                 print("  연속 20번 실패해 상세 읽기를 중단합니다.")
                 break
-            tried += 1
+
+            stats["tried"] += 1
             misses += 1
             info = None
+            error = "상세 페이지에서 유효한 장르·인원·설명을 찾지 못함"
             try:
                 res = page.goto(f"{STORE}/{gid}", wait_until="networkidle", timeout=30000)
                 if res and res.status >= 400:
+                    error = f"HTTP {res.status} 응답"
                     print(f"  상세 응답 {res.status} {gid}")
-                info = detail_info(page.content())
+                else:
+                    info = detail_info(page.content())
             except Exception as e:
+                error = str(e)[:500]
                 print(f"  상세 실패 {gid}: {e}")
+
             if info:
-                details[gid] = info
-                ok += 1
+                details[gid] = info  # 성공 시 이전 실패 횟수도 초기화
+                stats["success"] += 1
                 misses = 0
-                if not info["desc"] and ok <= 3:   # 설명 위치 확인용
-                    print(f"  설명 없음 {gid}:", text_lines(page.content())[:120])
+                print(f"  성공 {stats['success']}/{budget}: {title_by_id.get(gid, gid)}")
             else:
-                print(f"  상세 내용 없음 {gid}")
-                old_info = details.setdefault(gid, {})   # 계속 실패하는 게임은 뒤로 보냄
+                old_info = details.setdefault(gid, {})
                 old_info["fails"] = old_info.get("fails", 0) + 1
+                old_info["last_error"] = error
+                old_info["last_attempt"] = dt.datetime.now(KST).isoformat(timespec="minutes")
+                stats["failed"] += 1
+                print(f"  실패 누적 {old_info['fails']}회: {title_by_id.get(gid, gid)} ({gid})")
             time.sleep(DELAY)
         browser.close()
-        print(f"상세 시도 {tried} | 성공 {ok}")
+    print(f"이번 실행 상세 시도 {stats['tried']} | 성공 {stats['success']} | 실패 {stats['failed']}")
+    return stats
+
+
+def save_json(path, value):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(value, f, ensure_ascii=False, separators=(",", ":"))
 
 
 def main():
+    os.makedirs("data", exist_ok=True)
     old = {}
     if os.path.exists(DATA):
-        d = json.load(open(DATA, encoding="utf-8"))
+        with open(DATA, encoding="utf-8") as f:
+            d = json.load(f)
         if not d.get("demo"):
             old = {g["id"]: g for g in d["games"]}
-    details = json.load(open(DETAIL, encoding="utf-8")) if os.path.exists(DETAIL) else {}
+    if os.path.exists(DETAIL):
+        with open(DETAIL, encoding="utf-8") as f:
+            details = json.load(f)
+    else:
+        details = {}
 
     cat = catalog()
     ids = list(dict.fromkeys(list(cat) + list(old)))
@@ -217,16 +244,27 @@ def main():
         sys.exit("가격 조회 실패 (기존 데이터는 유지)")
 
     today = dt.datetime.now(KST).date()
-    # 처음 보는 게임에는 발견일을 기록 (ID로 판단, 첫 수집 때는 제외)
     added = {i: today.isoformat() for i in cat if old and i not in old}
     added.update({i: g["added"] for i, g in old.items() if g.get("added")})
     recent = (today - dt.timedelta(days=30)).isoformat()
-    # 읽기 순서: 실패가 적은 것 → 새 게임 → 세일 게임 → 나머지
-    todo = sorted((i for i in ids if re.fullmatch(r"\d{14}", i) and details.get(i, {}).get("v") != 3),
-                  key=lambda i: (details.get(i, {}).get("fails", 0),
-                                 added.get(i, "") < recent,
-                                 not price.get(i, {}).get("discount_price")))
-    read_details(todo, details, MAX_DETAIL)
+    eligible_ids = [i for i in ids if re.fullmatch(r"\d{14}", i)]
+    todo = [i for i in eligible_ids if details.get(i, {}).get("v") != 3]
+    # 실패 5회 이상은 반복 실패로 분류해 뒤로 보낸다. 영구 제외하지는 않는다.
+    todo.sort(key=lambda i: (
+        details.get(i, {}).get("fails", 0) >= FAILURE_DEFER_AFTER,
+        details.get(i, {}).get("fails", 0),
+        added.get(i, "") < recent,
+        not price.get(i, {}).get("discount_price"),
+    ))
+
+    completed_before = sum(details.get(i, {}).get("v") == 3 for i in eligible_ids)
+    print("\n===== 수집 시작 현황 =====")
+    print(f"전체 게임 {len(ids):,}개 | 상세정보 대상 {len(eligible_ids):,}개")
+    print(f"상세정보 완료 {completed_before:,}개 | 미수집 {len(eligible_ids) - completed_before:,}개")
+    print(f"이번 실행 시도 한도 {MAX_DETAIL}개 | 반복 실패 기준 {FAILURE_DEFER_AFTER}회 이상")
+
+    title_by_id = {i: cat.get(i, old.get(i, {})).get("title", i) for i in ids}
+    run_stats = read_details(todo, details, MAX_DETAIL, title_by_id)
 
     now = dt.datetime.now(KST)
     games = []
@@ -246,12 +284,49 @@ def main():
     if not games:
         sys.exit("게임 정보를 하나도 만들지 못했습니다 (기존 데이터는 유지)")
 
-    os.makedirs("data", exist_ok=True)
-    json.dump({"updated": now.isoformat(timespec="minutes"), "games": games},
-              open(DATA, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    json.dump(details, open(DETAIL, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    print(f"저장 {len(games)}개 | 세일 {sum(bool(g.get('sale')) for g in games)} | "
-          f"장르 있음 {sum(bool(g.get('genres')) for g in games)} | 상세 읽은 게임 {sum('genres' in v for v in details.values())}개")
+    # 완료 판정은 상세정보 버전(v=3) 기준이며, 전체 게임 수를 고정하지 않는다.
+    eligible_ids = [i for i in ids if re.fullmatch(r"\d{14}", i)]
+    completed = [i for i in eligible_ids if details.get(i, {}).get("v") == 3]
+    pending = [i for i in eligible_ids if details.get(i, {}).get("v") != 3]
+    failed = [i for i in pending if details.get(i, {}).get("fails", 0) > 0]
+    repeated = [i for i in failed if details.get(i, {}).get("fails", 0) >= FAILURE_DEFER_AFTER]
+    pct = round(len(completed) / len(eligible_ids) * 100, 1) if eligible_ids else 0.0
+
+    status = {
+        "updated": now.isoformat(timespec="minutes"),
+        "total_games": len(games),
+        "detail_target_games": len(eligible_ids),
+        "detail_completed": len(completed),
+        "detail_pending": len(pending),
+        "detail_completion_percent": pct,
+        "failed_games": len(failed),
+        "repeated_failure_games": len(repeated),
+        "failure_defer_after": FAILURE_DEFER_AFTER,
+        "max_detail_per_run": MAX_DETAIL,
+        "last_run": run_stats,
+    }
+    failure_report = []
+    for gid in sorted(failed, key=lambda i: (-details[i].get("fails", 0), title_by_id.get(i, i))):
+        failure_report.append({
+            "id": gid,
+            "title": title_by_id.get(gid, gid),
+            "fails": details[gid].get("fails", 0),
+            "last_attempt": details[gid].get("last_attempt", ""),
+            "last_error": details[gid].get("last_error", ""),
+            "priority": "반복 실패·후순위" if details[gid].get("fails", 0) >= FAILURE_DEFER_AFTER else "일반 재시도",
+        })
+
+    save_json(DATA, {"updated": now.isoformat(timespec="minutes"), "games": games})
+    save_json(DETAIL, details)
+    save_json(STATUS, status)
+    save_json(FAILURES, {"updated": now.isoformat(timespec="minutes"), "count": len(failure_report), "games": failure_report})
+
+    print("\n===== 수집 완료 현황 =====")
+    print(f"전체 게임 {len(games):,}개 | 상세정보 대상 {len(eligible_ids):,}개")
+    print(f"상세정보 완료 {len(completed):,}개 | 미수집 {len(pending):,}개 | 완료율 {pct}%")
+    print(f"실패 이력 게임 {len(failed):,}개 | 반복 실패(>{FAILURE_DEFER_AFTER - 1}회) {len(repeated):,}개")
+    print(f"이번 실행: 시도 {run_stats['tried']} | 성공 {run_stats['success']} | 실패 {run_stats['failed']}")
+    print(f"저장: {DATA}, {DETAIL}, {STATUS}, {FAILURES}")
 
 
 if __name__ == "__main__":
