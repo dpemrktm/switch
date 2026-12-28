@@ -178,22 +178,29 @@ def read_details(ids, details, budget):
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(locale="ko-KR")
-        tried = ok = 0
+        tried = ok = misses = 0
         stop_at = time.time() + 200 * 60  # 제한 시간 전에 멈추고 저장
         for gid in ids:
             if budget <= 0 or time.time() > stop_at:
                 break
             budget -= 1
+            if misses >= 20:  # 연속 실패 = 사이트가 제한 중. 더 요청하지 않음
+                print("  연속 20번 실패해 상세 읽기를 중단합니다.")
+                break
             tried += 1
+            misses += 1
             info = None
             try:
-                page.goto(f"{STORE}/{gid}", wait_until="networkidle", timeout=30000)
+                res = page.goto(f"{STORE}/{gid}", wait_until="networkidle", timeout=30000)
+                if res and res.status >= 400:
+                    print(f"  상세 응답 {res.status} {gid}")
                 info = detail_info(page.content())
             except Exception as e:
                 print(f"  상세 실패 {gid}: {e}")
             if info:
                 details[gid] = info
                 ok += 1
+                misses = 0
                 if not info["desc"] and ok <= 3:   # 설명 위치 확인용
                     print(f"  설명 없음 {gid}:", text_lines(page.content())[:120])
             else:
