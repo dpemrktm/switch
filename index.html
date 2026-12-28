@@ -49,7 +49,7 @@ button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#f
 .c-run div{font-size:11px;color:var(--sub)}.c-run strong{display:block;font-size:14px;color:var(--tx);font-variant-numeric:tabular-nums}
 .c-actions{display:flex;gap:6px;margin-top:10px}.c-actions button{font-size:12px;padding:6px}.c-fail-list{margin-top:8px;max-height:240px;overflow:auto;border-top:1px solid var(--line);padding-top:6px}
 .c-fail-item{padding:7px 2px;border-bottom:1px solid var(--line);font-size:12px}.c-fail-item:last-child{border-bottom:0}
-.c-fail-item .err{color:var(--sub);font-size:11px;overflow-wrap:anywhere}.c-empty{font-size:12px;color:var(--sub);padding:8px 0}
+.c-fail-item .err{color:var(--sub);font-size:11px;overflow-wrap:anywhere}.c-fail-dates{font-size:11px;color:var(--sub);margin-top:3px}.c-fail-history{font-size:11px;color:var(--sub);margin:4px 0 0 12px;padding-left:10px}.c-section-title{font-size:13px;margin:14px 0 4px}.c-empty{font-size:12px;color:var(--sub);padding:8px 0}
 </style></head><body><main>
 <section id="listView">
 <div class="titlebar"><h1>닌텐도 스위치 게임</h1><button type="button" id="collectionOpen" class="collection-icon" aria-label="데이터 수집 현황" title="데이터 수집 현황">📊</button></div><small id="updated">불러오는 중…</small>
@@ -74,21 +74,26 @@ button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#f
 <section id="detailView" hidden></section>
 <section id="collectionView" hidden><button class="back" id="collectionBack">← 목록으로</button><h2 style="font-size:18px;margin:4px 0 8px">데이터 수집 현황</h2><section id="collection" aria-label="데이터 수집 현황">
   <div class="c-head"><b>데이터 수집 현황</b><span class="c-status" id="collectionUpdated">현황 불러오는 중…</span></div>
-  <div class="c-stats">
-    <div class="c-stat"><div class="label">전체 게임</div><div class="value" id="cTotal">-</div></div>
-    <div class="c-stat"><div class="label">상세정보 확보</div><div class="value" id="cCompleted">-</div></div>
-    <div class="c-stat"><div class="label">미수집</div><div class="value" id="cPending">-</div></div>
-    <div class="c-stat"><div class="label">실패 이력 게임</div><div class="value" id="cFailed">-</div></div>
-  </div>
-  <div class="c-progress-head"><span><b>상세정보 수집 진행률</b></span><span class="c-percent" id="cPercent">-</span></div>
-  <div class="c-track" role="progressbar" aria-label="상세정보 수집 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="cProgress"><div class="c-bar" id="cBar" style="width:0%"></div></div>
+  <h3 class="c-section-title">① 이번 실행 결과</h3>
   <div class="c-run">
-    <div>이번 실행 시도<strong id="cTried">-</strong></div>
+    <div>시도<strong id="cTried">-</strong></div>
     <div>성공<strong id="cSuccess">-</strong></div>
     <div>실패<strong id="cRunFailed">-</strong></div>
   </div>
-  <div class="c-actions"><button type="button" id="failureToggle" aria-expanded="false">실패 게임 목록 보기</button></div>
+  <h3 class="c-section-title">② 과거 실패 후 미해결 게임</h3>
+  <div class="c-stats">
+    <div class="c-stat"><div class="label">미해결 게임 수</div><div class="value" id="cFailed">-</div></div>
+    <div class="c-stat"><div class="label">전체 미수집 게임</div><div class="value" id="cPending">-</div></div>
+  </div>
+  <div class="c-actions"><button type="button" id="failureToggle" aria-expanded="false">누적 실패 게임 및 날짜 보기</button></div>
   <div id="failureList" class="c-fail-list" hidden></div>
+  <h3 class="c-section-title">③ 상세정보 수집 완료 누적</h3>
+  <div class="c-stats">
+    <div class="c-stat"><div class="label">전체 게임</div><div class="value" id="cTotal">-</div></div>
+    <div class="c-stat"><div class="label">상세정보 수집 성공 누적</div><div class="value" id="cCompleted">-</div></div>
+  </div>
+  <div class="c-progress-head"><span><b>상세정보 수집 진행률</b></span><span class="c-percent" id="cPercent">-</span></div>
+  <div class="c-track" role="progressbar" aria-label="상세정보 수집 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="cProgress"><div class="c-bar" id="cBar" style="width:0%"></div></div>
 </section></section>
 </main>
 <script>
@@ -160,13 +165,15 @@ async function loadCollectionStatus(){
  }catch(e){$('collectionUpdated').textContent='수집 현황 데이터 대기 중';$('cTotal').textContent='-';$('cCompleted').textContent='-';$('cPending').textContent='-';$('cFailed').textContent='-';$('cPercent').textContent='-';}
 }
 async function loadFailures(){
- if(failuresLoaded)return;failuresLoaded=true;const box=$('failureList');box.innerHTML='<div class="c-empty">실패 목록 불러오는 중…</div>';
+ const box=$('failureList');box.innerHTML='<div class="c-empty">실패 목록 불러오는 중…</div>';
  try{const r=await fetch('data/detail_failures.json',{cache:'no-store'});if(!r.ok)throw new Error('실패 목록 없음');const d=await r.json(),items=d.games||[];
-  if(!items.length){box.innerHTML='<div class="c-empty">현재 기록된 실패 게임이 없습니다.</div>';return}
-  box.innerHTML=items.map(g=>`<div class="c-fail-item"><b>${esc(g.title||g.id)}</b> · 실패 ${Number(g.fails||0)}회 <span class="sub">${esc(g.priority||'')}</span><div class="err">${esc(g.last_error||'오류 내용 없음')}</div></div>`).join('');
+  if(!items.length){box.innerHTML='<div class="c-empty">현재 실패 후 미해결 상태인 게임이 없습니다.</div>';return}
+  // 같은 표시 이름으로 등록된 복수 상품 ID는 화면에서 합산하되, ID별 이력은 각각 보존한다.
+  const grouped=Object.values(items.reduce((acc,g)=>{const key=(g.title||g.id).trim().toLocaleLowerCase();if(!acc[key])acc[key]={title:g.title||g.id,entries:[],fails:0};acc[key].entries.push(g);acc[key].fails+=Number(g.fails||0);return acc},{}));
+  box.innerHTML=grouped.map(group=>`<div class="c-fail-item"><b>${esc(group.title)}</b> · 누적 실패 ${group.fails}회 <span class="sub">${group.entries.length>1?`상품 ID ${group.entries.length}개 합산`:esc(group.entries[0].priority||'')}</span>${group.entries.map(g=>{const history=Array.isArray(g.failure_history)?g.failure_history:[];const timeline=history.map((h,i)=>`<div>${h.legacy?'기존 누적 기록 '+Number(h.count||0)+'회':(i+1)+'차 실패'} · ${esc((h.at||'시각 미보존').replace('T',' '))} · ${esc(h.error||'오류 내용 없음')}</div>`).join('');return `<div class="c-fail-dates">상품 ID ${esc(g.id)} · 실패 ${Number(g.fails||0)}회<br>최초 실패: ${esc((g.first_failed_at||'기존 기록으로 시각 미보존').replace('T',' '))}<br>최근 실패: ${esc((g.last_attempt||'기존 기록으로 시각 미보존').replace('T',' '))}<div class="err">최근 오류: ${esc(g.last_error||'오류 내용 없음')}</div>${timeline?`<div class="c-fail-history">${timeline}</div>`:''}</div>`}).join('')}</div>`).join('');
  }catch(e){box.innerHTML='<div class="c-empty">실패 목록을 아직 불러올 수 없습니다. 수집 실행 후 다시 확인해 주세요.</div>';}
 }
-$('failureToggle').onclick=async()=>{const opening=$('failureList').hidden;$('failureList').hidden=!opening;$('failureToggle').setAttribute('aria-expanded',String(opening));$('failureToggle').textContent=opening?'실패 게임 목록 접기':'실패 게임 목록 보기';if(opening)await loadFailures()};
+$('failureToggle').onclick=async()=>{const opening=$('failureList').hidden;$('failureList').hidden=!opening;$('failureToggle').setAttribute('aria-expanded',String(opening));$('failureToggle').textContent=opening?'누적 실패 게임 및 날짜 접기':'누적 실패 게임 및 날짜 보기';if(opening)await loadFailures()};
 async function loadDetail(){if(detail)return;try{const r=await fetch('data/detail.json',{cache:'no-store'});detail=r.ok?await r.json():{}}catch(e){detail={}}}
 const backBtn=()=>'<button class="back" id="back">← 목록으로</button>';
 async function showDetail(id){

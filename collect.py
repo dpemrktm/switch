@@ -198,16 +198,40 @@ def read_details(ids, details, budget, title_by_id):
                 error = str(e)[:500]
                 print(f"  상세 실패 {gid}: {e}")
 
+            attempted_at = dt.datetime.now(KST).isoformat(timespec="seconds")
+            old_info = details.get(gid, {})
             if info:
-                details[gid] = info  # 성공 시 이전 실패 횟수도 초기화
+                # 성공해도 과거 실패 이력은 보존한다. 단, 미해결 실패 목록에서는 제외된다.
+                for key in ("fails", "first_failed_at", "last_attempt", "last_error", "failure_history"):
+                    if key in old_info:
+                        info[key] = old_info[key]
+                details[gid] = info
                 stats["success"] += 1
                 misses = 0
                 print(f"  성공 {stats['success']}/{budget}: {title_by_id.get(gid, gid)}")
             else:
-                old_info = details.setdefault(gid, {})
-                old_info["fails"] = old_info.get("fails", 0) + 1
+                # 누적 횟수와 시각별 이력을 함께 저장한다.
+                old_info = dict(old_info)
+                old_fails = int(old_info.get("fails", 0) or 0)
+                history = old_info.get("failure_history", [])
+                if not isinstance(history, list):
+                    history = []
+                # 구버전 데이터는 누적 횟수/최근 시각만 있으므로 개별 과거 시각은 복원할 수 없다.
+                # 기존 횟수와 마지막으로 저장된 시각을 별도 이력 항목으로 보존한다.
+                if old_fails > 0 and not history:
+                    history.append({
+                        "at": old_info.get("last_attempt", ""),
+                        "error": "이전 버전에서 누적된 실패 기록(개별 실패 시각은 미보존)",
+                        "legacy": True,
+                        "count": old_fails,
+                    })
+                old_info["fails"] = old_fails + 1
+                old_info["first_failed_at"] = old_info.get("first_failed_at") or attempted_at
+                old_info["last_attempt"] = attempted_at
                 old_info["last_error"] = error
-                old_info["last_attempt"] = dt.datetime.now(KST).isoformat(timespec="minutes")
+                history.append({"at": attempted_at, "error": error})
+                old_info["failure_history"] = history
+                details[gid] = old_info
                 stats["failed"] += 1
                 print(f"  실패 누적 {old_info['fails']}회: {title_by_id.get(gid, gid)} ({gid})")
             time.sleep(DELAY)
@@ -311,8 +335,10 @@ def main():
             "id": gid,
             "title": title_by_id.get(gid, gid),
             "fails": details[gid].get("fails", 0),
+            "first_failed_at": details[gid].get("first_failed_at", ""),
             "last_attempt": details[gid].get("last_attempt", ""),
             "last_error": details[gid].get("last_error", ""),
+            "failure_history": details[gid].get("failure_history", []),
             "priority": "반복 실패·후순위" if details[gid].get("fails", 0) >= FAILURE_DEFER_AFTER else "일반 재시도",
         })
 
